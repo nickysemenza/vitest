@@ -53,12 +53,12 @@ function withSafeTimers(fn: () => void) {
 
 const promises = new Set<Promise<unknown>>()
 
-export async function rpcDone(): Promise<unknown[] | undefined> {
+export async function rpcDone(): Promise<void> {
   if (!promises.size) {
     return
   }
   const awaitable = Array.from(promises)
-  return Promise.all(awaitable)
+  await Promise.allSettled(awaitable)
 }
 
 const onCancelCallbacks: ((reason: CancelReason) => void)[] = []

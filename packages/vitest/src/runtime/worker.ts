@@ -79,7 +79,7 @@ async function execute(
 
     await worker[methodName](state, traces)
   } finally {
-    await rpcDone().catch(() => {})
+    await rpcDone()
     await Promise.all(cleanups.map((fn) => fn())).catch(() => {})
   }
 }

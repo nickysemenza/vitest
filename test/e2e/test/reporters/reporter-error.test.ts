@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, test } from 'vitest'
-import { runVitest } from '#test-utils'
+import { runInlineTests, runVitest, ts } from '#test-utils'
 
 const root = './fixtures/reporters/reporter-error'
 const reportsDir = resolve(root, '.vitest/blob')
@@ -373,5 +373,68 @@ describe('reporter errors', () => {
         "onTestRunEndCalled": true,
       }
     `)
+  })
+
+  test('reporter error during teardown does not abort other pending RPC calls', async () => {
+    let resolveCollected!: () => void
+    const collectedPending = new Promise<void>((resolve) => {
+      resolveCollected = resolve
+    })
+    let resolveModuleEnd!: () => void
+    const moduleEndPending = new Promise<void>((resolve) => {
+      resolveModuleEnd = resolve
+    })
+
+    try {
+      const result = await runInlineTests(
+        {
+          'basic.test.ts': ts`
+            import { test } from 'vitest'
+
+            test('logs', () => {
+              console.log('first')
+            })
+          `,
+        },
+        {
+          onUnhandledError(error) {
+            if (error.message === 'reporter error: onUserConsoleLog') {
+              resolveCollected()
+            }
+          },
+          reporters: [
+            'verbose',
+            {
+              async onTestModuleCollected() {
+                await collectedPending
+              },
+              onTestModuleEnd() {
+                resolveModuleEnd()
+              },
+              async onUserConsoleLog() {
+                await moduleEndPending
+                await new Promise((resolve) => setTimeout(resolve, 20))
+                throw new Error('reporter error: onUserConsoleLog')
+              },
+            },
+          ],
+        },
+      )
+
+      expect(result.errorTree()).toMatchInlineSnapshot(`
+        {
+          "__unhandled_errors__": [
+            "reporter error: onUserConsoleLog",
+          ],
+          "basic.test.ts": {
+            "logs": "passed",
+          },
+        }
+      `)
+      expect(result.exitCode).toBe(1)
+    } finally {
+      resolveModuleEnd()
+      resolveCollected()
+    }
   })
 })

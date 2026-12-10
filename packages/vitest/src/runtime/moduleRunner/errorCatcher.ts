@@ -1,6 +1,7 @@
 import type { WorkerGlobalState } from '../../types/worker'
 import { serializeValue } from '@vitest/utils/serialize'
 import { getCurrentTask, getLastShrinkSearchRun } from '../runner/test-state'
+import { EnvironmentTeardownError } from '../utils'
 
 // Store globals in case tests overwrite them
 const processListeners = process.listeners.bind(process)
@@ -42,7 +43,13 @@ export function listenForErrors(state: () => WorkerGlobalState): void {
         error.VITEST_TEST_PATH = worker.filepath
       }
     }
-    state().rpc.onUnhandledError(error, type)
+    state()
+      .rpc.onUnhandledError(error, type)
+      .catch((e) => {
+        if (!(e instanceof EnvironmentTeardownError)) {
+          throw e
+        }
+      })
   }
 
   const uncaughtException = (e: Error) => catchError(e, 'Uncaught Exception', 'uncaughtException')

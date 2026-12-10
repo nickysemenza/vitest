@@ -12,6 +12,7 @@ import { resolve } from 'pathe'
 import c from 'tinyrainbow'
 import { distDir } from '../../paths'
 import { toBuiltin } from '../../utils/modules'
+import { EnvironmentTeardownError } from '../utils'
 
 const NOW_LENGTH = Date.now().toString().length
 const REGEXP_VITEST = new RegExp(`%3Fvitest=\\d{${NOW_LENGTH}}`)
@@ -110,7 +111,11 @@ export async function setupNodeLoaderHooks(
       switch (data.event) {
         case 'register-module-graph-entry': {
           const { url, parentURL } = data
-          worker.rpc.ensureModuleGraphEntry(url, parentURL)
+          worker.rpc.ensureModuleGraphEntry(url, parentURL).catch((e) => {
+            if (!(e instanceof EnvironmentTeardownError)) {
+              throw e
+            }
+          })
           return
         }
         default: {
